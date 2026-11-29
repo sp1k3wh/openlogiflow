@@ -32,6 +32,7 @@ jobs:
           cache: npm
       - name: Librerías de Linux (por si node-hid tuviera que compilarse)
         if: runner.os == 'Linux'
+        continue-on-error: true  # opcional: se usan binarios precompilados; un corte de apt no debe frenar el build
         run: sudo apt-get update && sudo apt-get install -y libusb-1.0-0-dev libudev-dev
       - run: npm ci
       - run: npm run ${{ matrix.script }} -- --publish never
