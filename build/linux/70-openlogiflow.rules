@@ -8,5 +8,8 @@ SUBSYSTEM=="hidraw", KERNELS=="0005:046D:*", TAG+="uaccess"
 # Saber cuándo el mouse Logitech vuelve a este equipo (solo mouse Logitech, nunca teclados)
 SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", ATTRS{id/vendor}=="046d", TAG+="uaccess"
 
+# Teclados que pueden seguir al cursor (solo si eliges compartirlos en la app): Corsair
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/vendor}=="1b1c", TAG+="uaccess"
+
 # Dispositivos virtuales para colocar el cursor y escribir con el teclado remoto
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

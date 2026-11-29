@@ -608,3 +608,70 @@ body {
 .layout-this small { color: var(--text-secondary); font-weight: 400; margin-top: 4px; }
 .layout-slot.selected .edge-hint, .layout-this .edge-hint { display: block; font-size: 11px; font-weight: 400; color: var(--text-secondary); }
 .layout-hint { text-align: center; color: var(--text-muted); font-size: 12px; margin: 0 0 4px; }
+
+/* === Panel del mouse Logitech === */
+.mouse-panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; margin-bottom: 24px; }
+.mouse-panel.hidden { display: none; }
+.mouse-head { display: flex; align-items: center; gap: 16px; margin-bottom: 4px; }
+.mouse-head .mouse-icon { font-size: 34px; }
+.mouse-head h3 { margin: 0; font-size: 20px; }
+.mouse-sub { color: var(--text-secondary); font-size: 13px; }
+.mouse-battery { margin-left: auto; text-align: right; font-size: 13px; color: var(--text-secondary); }
+.mouse-battery b { display: block; font-size: 20px; color: var(--text-primary); }
+.mouse-note { margin: 14px 0 0; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px; line-height: 1.5; }
+.mouse-note.warn { background: rgba(255, 152, 0, .12); border-left: 3px solid var(--warning); }
+.mouse-note.info { background: var(--accent-glow); border-left: 3px solid var(--accent); }
+.mouse-section { margin-top: 22px; }
+.mouse-section h4 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); }
+.dpi-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.dpi-row input[type=range] { flex: 1; min-width: 200px; accent-color: var(--accent); }
+.dpi-value { min-width: 90px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dpi-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.chip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 12px; }
+.chip:hover, .chip.active { border-color: var(--accent); color: var(--text-primary); background: var(--accent-glow); }
+.btn-map { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(220px, 2fr); gap: 10px 16px; align-items: center; }
+.btn-map label { font-size: 14px; }
+.btn-map select, .gesture-grid select, .mouse-panel input[type=text] {
+  width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 13px;
+}
+.btn-extra { grid-column: 2; display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-secondary); }
+.btn-extra input { flex: 1; }
+.gesture-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 12px; padding: 12px; border-radius: var(--radius-sm); background: rgba(255,255,255,.03); border: 1px dashed var(--border); }
+.gesture-grid span { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 3px; }
+.key-capture { cursor: pointer; text-align: center; }
+.key-capture.recording { border-color: var(--accent) !important; box-shadow: 0 0 0 2px var(--accent-glow); }
+.section-title { font-size: 14px; color: var(--text-secondary); margin: 8px 0 12px; font-weight: 500; }
+
+/* === Editor de disposición (varios equipos) === */
+.layout-editor2 { margin: 12px 0 8px; }
+.layout-grid { display: grid; gap: 8px; }
+.grid-cell {
+  min-height: 92px; border: 1.5px dashed var(--border); border-radius: var(--radius-sm);
+  display: flex; flex-direction: column; gap: 6px; padding: 6px; justify-content: center; align-items: stretch;
+  transition: var(--transition);
+}
+.grid-cell.filled { border-style: solid; border-color: rgba(255,255,255,.12); background: rgba(255,255,255,.02); }
+.grid-cell.target { cursor: pointer; }
+.grid-cell.target:hover { border-color: var(--accent); background: var(--accent-glow); }
+.cell-hint { text-align: center; font-size: 12px; color: var(--text-muted); }
+.cell-hint.stack { color: var(--accent-hover); }
+.node-card {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px;
+  border-radius: var(--radius-sm); border: 1.5px solid var(--border); background: var(--bg-secondary);
+  color: var(--text-secondary); cursor: pointer; font: inherit; text-align: center; min-width: 0;
+}
+.node-card.on { color: var(--text-primary); border-color: rgba(76, 175, 80, .45); }
+.node-card.me { background: var(--bg-tertiary); border-color: var(--accent-hover); }
+.node-card.selected { box-shadow: 0 0 0 3px var(--accent-glow); border-color: var(--accent); }
+.node-os { font-size: 20px; }
+.node-name { font-size: 12px; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; line-height: 1.25; }
+.node-meta { font-size: 11px; color: var(--text-muted); }
+.node-card.on .node-meta { color: var(--text-secondary); }
+.unplaced { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--text-secondary); }
+.unplaced .node-card { min-width: 130px; }
+.layout-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--text-secondary); }
+.kbd-share-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; font-size: 13px; }
+.kbd-share-item { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.kbd-share-item small { color: var(--text-muted); }
+.kbd-share-item small.warn { color: var(--warning); }

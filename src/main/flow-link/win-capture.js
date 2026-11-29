@@ -35,7 +35,7 @@ class WinCapture extends EventEmitter {
     super();
     this.log = log;
     this.grabbed = false;
-    this.edge = null;
+    this.edges = [];
     this.devices = [{ name: 'Windows (hooks)' }]; // para status()
   }
 
@@ -75,22 +75,24 @@ class WinCapture extends EventEmitter {
 
   _cmd(c) { try { this.proc?.stdin.write(c + '\n'); } catch {} }
 
-  /** Qué borde vigilar mientras el control es local */
-  watchEdge(side) {
-    this.edge = side;
-    if (!this.grabbed) this._cmd(side ? `watch ${side}` : 'off');
+  /** Qué bordes vigilar mientras el cursor está aquí (lista de lados, vacía = ninguno) */
+  watchEdges(sides) {
+    this.edges = sides || [];
+    if (!this.grabbed) this._cmd(this._watchCmd());
   }
+
+  _watchCmd() { return this.edges?.length ? `watch ${this.edges.join(',')}` : 'off'; }
 
   grab(on) {
     if (this.grabbed === on) return;
     this.grabbed = on;
-    this._cmd(on ? 'capture' : (this.edge ? `watch ${this.edge}` : 'off'));
+    this._cmd(on ? 'capture' : this._watchCmd());
   }
 
   /** Solo teclado: bloquear y reenviar el teclado (el mouse cambió al otro equipo) */
   keysOnly(on) {
     this.grabbed = on;
-    this._cmd(on ? 'keys' : (this.edge ? `watch ${this.edge}` : 'off'));
+    this._cmd(on ? 'keys' : this._watchCmd());
   }
 
   _onLine(line) {
@@ -101,10 +103,10 @@ class WinCapture extends EventEmitter {
         this.log('[WinCapture] Hooks instalados');
         // Al (re)iniciar, recuperar el modo en que estábamos
         if (this.grabbed) this._cmd('keys');
-        else if (this.edge) this._cmd(`watch ${this.edge}`);
+        else this._cmd(this._watchCmd());
         break;
       case 'H': break;
-      case 'E': this.emit('edge', parseFloat(p[1])); break;
+      case 'E': this.emit('edge', { side: p[1], pos: parseFloat(p[2]) }); break;
       case 'R': this.emit('reclaim'); break;
       case 'M': this.emit('move', { dx: +p[1], dy: +p[2] }); break;
       case 'B': this.emit('button', { btn: +p[1], down: p[2] === '1' }); break;

@@ -6,7 +6,7 @@
 //                   "keys"                           bloquea y reporta solo el teclado (el mouse se fue
 //                                                    a otro equipo); avisa "R" si el mouse vuelve a moverse
 //                   "quit"
-// stdout (eventos): "E <pos>"            el cursor físico tocó el borde vigilado (pos 0..1)
+// stdout (eventos): "E <lado> <pos>"     el cursor físico tocó ese borde (pos 0..1)
 //                   "M <dx> <dy>"        movimiento crudo (solo en capture)
 //                   "B <btn> <0|1>"      botón 1 izq 2 der 3 medio 4 atrás 5 adelante
 //                   "W <v> <h>"          rueda en 1/120
@@ -47,7 +47,7 @@ public static class FlowCapture {
 
   static HookProc mouseProc = MouseHook, keyProc = KeyHook; // referencias vivas (GC)
   static volatile string mode = "off";
-  static volatile string edge = "";
+  static volatile string[] edges = new string[0]; // bordes vigilados: left,right,top,bottom
   static bool armed = true;
   static int modeSince = 0, reclaimMoves = 0;
   static bool reclaimSent = false;
@@ -105,15 +105,19 @@ public static class FlowCapture {
     if ((s.flags & LLMHF_INJECTED) != 0) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
     int msg = wParam.ToInt32();
 
-    if (mode == "watch" && msg == WM_MOUSEMOVE && edge != "") {
+    var watched = edges;
+    if (mode == "watch" && msg == WM_MOUSEMOVE && watched.Length > 0) {
       int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
-      bool at = false; double pos = 0;
-      if (edge == "right")  { at = s.pt.x >= vx + vw - 1; pos = (double)(s.pt.y - vy) / Math.Max(vh - 1, 1); }
-      if (edge == "left")   { at = s.pt.x <= vx;          pos = (double)(s.pt.y - vy) / Math.Max(vh - 1, 1); }
-      if (edge == "bottom") { at = s.pt.y >= vy + vh - 1; pos = (double)(s.pt.x - vx) / Math.Max(vw - 1, 1); }
-      if (edge == "top")    { at = s.pt.y <= vy;          pos = (double)(s.pt.x - vx) / Math.Max(vw - 1, 1); }
-      if (at && armed) { armed = false; Out("E " + pos.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture)); }
-      else if (!at) armed = true;
+      double posV = (double)(s.pt.y - vy) / Math.Max(vh - 1, 1), posH = (double)(s.pt.x - vx) / Math.Max(vw - 1, 1);
+      string hit = null; double pos = 0;
+      foreach (var e in watched) {
+        if (e == "right"  && s.pt.x >= vx + vw - 1) { hit = e; pos = posV; break; }
+        if (e == "left"   && s.pt.x <= vx)          { hit = e; pos = posV; break; }
+        if (e == "bottom" && s.pt.y >= vy + vh - 1) { hit = e; pos = posH; break; }
+        if (e == "top"    && s.pt.y <= vy)          { hit = e; pos = posH; break; }
+      }
+      if (hit != null && armed) { armed = false; Out("E " + hit + " " + pos.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture)); }
+      else if (hit == null) armed = true;
       return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
     }
     if (mode == "keys") {
@@ -175,7 +179,10 @@ public static class FlowCapture {
         modeSince = Environment.TickCount; reclaimMoves = 0; reclaimSent = false;
         if (line == "capture") mode = "capture";
         else if (line == "keys") mode = "keys";
-        else if (line.StartsWith("watch ")) { edge = line.Substring(6); mode = "watch"; armed = false; }
+        else if (line.StartsWith("watch ")) {
+          edges = line.Substring(6).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+          mode = "watch"; armed = false;
+        }
         else if (line == "off") mode = "off";
       }
       Application.Exit(); // stdin cerrado (Node murió): salir y soltar los hooks

@@ -156,7 +156,7 @@ class TransferServer extends EventEmitter {
       if (end.done) {
         // Lo que se pega: los elementos de primer nivel (carpetas o archivos sueltos)
         const top = [...new Set(header.files.map((f) => f.safe.split(path.sep)[0]))].map((t) => path.join(dir, t));
-        this.emit('clipboard', { text: header.text, html: header.html, image, files: top, dir, bytes: total });
+        this.emit('clipboard', { text: header.text, html: header.html, image, files: top, dir, bytes: total, address: addr });
         sock.end();
       }
     }, fail);

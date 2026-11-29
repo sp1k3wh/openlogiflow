@@ -29,6 +29,30 @@ function getIoctl() {
   return ioctl;
 }
 
+/**
+ * Nombre del aparato físico: un teclado aparece como varios nodos ("K65 PLUS BLE3 Keyboard",
+ * "… Mouse", "… Consumer Control"); todos comparten este nombre base.
+ */
+function baseName(name) {
+  return String(name).replace(/\s+(Keyboard|Mouse|Consumer Control|System Control|Wireless Radio Control|Keypad)$/i, '').trim();
+}
+
+/** Teclados físicos conectados (agrupados por aparato), para elegir cuáles se comparten */
+function listKeyboards() {
+  const groups = new Map();
+  for (const d of listInputDevices()) {
+    if (d.vendor === 0x046d && !d.isKeyboard) continue;
+    const g = groups.get(d.base) || { name: d.base, vendor: d.vendor, keyboard: false, nodes: [] };
+    g.keyboard ||= d.isKeyboard;
+    let readable = true;
+    try { fs.accessSync(d.path, fs.constants.R_OK); } catch { readable = false; }
+    g.nodes.push({ path: d.path, readable });
+    groups.set(d.base, g);
+  }
+  return [...groups.values()].filter((g) => g.keyboard && g.vendor !== 0x0001 && !/solaar|virtual/i.test(g.name))
+    .map((g) => ({ name: g.name, vendor: g.vendor, readable: g.nodes.every((n) => n.readable) }));
+}
+
 /** ¿El bitmap KEY de /proc tiene ese código? (palabras hex, la menos significativa al final) */
 function hasKey(block, code) {
   const words = (/^B: KEY=(.*)$/m.exec(block)?.[1] || '').trim().split(/\s+/).reverse();
@@ -53,7 +77,10 @@ function listInputDevices() {
     if (/flow-oss|virtual/i.test(name)) continue;
     const isMouse = (ev & (1 << EV_REL)) && (rel & 0b11) === 0b11; // REL_X y REL_Y
     const isKeyboard = /\bkbd\b/.test(handlers) && hasKey(block, 30) && hasKey(block, 57); // KEY_A y KEY_SPACE
-    if (isMouse || isKeyboard) out.push({ name, vendor, path: `/dev/input/${event}`, isMouse: !!isMouse, isKeyboard: !!isKeyboard });
+    const hasKeys = !!(ev & (1 << EV_KEY)); // p. ej. "Consumer Control": teclas multimedia del teclado
+    if (isMouse || isKeyboard || hasKeys) {
+      out.push({ name, base: baseName(name), vendor, path: `/dev/input/${event}`, isMouse: !!isMouse, isKeyboard: !!isKeyboard, hasKeys });
+    }
   }
   return out;
 }
@@ -165,4 +192,4 @@ class LinuxCapture extends EventEmitter {
   }
 }
 
-module.exports = { LinuxCapture, listInputDevices };
+module.exports = { LinuxCapture, listInputDevices, listKeyboards, baseName };

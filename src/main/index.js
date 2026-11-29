@@ -106,9 +106,82 @@ function setStartOnLogin(on) {
 let mainWindow = null;
 let deviceManager = null;
 let flowLink = null;     // FlowController (Flow OSS entre dos equipos con esta app)
-let edgeSensor = null;
+const edgeSensors = new Map(); // lado → EdgeSensor (Linux)
 let flowLinkError = null;
 let optionsPlusDiscovery = null; // escucha anuncios de Logi Options+ (informativo)
+let mouseService = null;         // ajustes del mouse Logitech (DPI, rueda, botones)
+let fallbackInject = null;       // inyector propio si Flow no está configurado
+let optionsPlusRunning = false;  // Windows: Logi Options+ se pelea por los botones
+
+function getInject() {
+  if (flowLink?.inject) return flowLink.inject;
+  if (!fallbackInject) {
+    try {
+      fallbackInject = process.platform === 'win32'
+        ? new (require('./flow-link/win-inject').WinInject)()
+        : new (require('./flow-link/linux-inject').LinuxInject)({ screen: desktopBounds });
+    } catch (e) { console.error('[Acciones] Sin inyector de teclado:', e.message); }
+  }
+  return fallbackInject;
+}
+
+function deviceSettings(key) { return (store.get('devices') || {})[key] || {}; }
+function saveDeviceSettings(key, settings) {
+  const all = store.get('devices') || {};
+  all[key] = settings;
+  store.set('devices', all);
+}
+
+function mouseStatus() {
+  const st = mouseService ? mouseService.status() : { here: false, known: false };
+  const key = st.modelKey;
+  return {
+    status: st,
+    settings: key ? deviceSettings(key) : {},
+    catalog: require('./devices/actions').catalog(),
+    optionsPlusRunning,
+    peerName: flowLink?.focusPeer ? flowLink.peerName(flowLink.focusPeer) : (flowLink?.peers?.[0]?.name || null),
+  };
+}
+function sendMouseStatus() { mainWindow?.webContents.send('DEVICE_MOUSE_CHANGED', mouseStatus()); }
+
+/** Aplica un cambio de ajustes del mouse, lo guarda y lo manda al otro equipo */
+function updateMouseSettings(patch) {
+  const key = mouseService?.status().modelKey;
+  if (!key) return mouseStatus();
+  const cur = deviceSettings(key);
+  const next = { ...cur, ...patch, buttons: { ...(cur.buttons || {}), ...(patch.buttons || {}) }, at: Date.now() };
+  saveDeviceSettings(key, next);
+  mouseService.apply().catch((e) => console.error('[Mouse] aplicar:', e.message));
+  flowLink?.sendDeviceSettings({ key, settings: next });
+  return mouseStatus();
+}
+
+function startMouseService() {
+  const { MouseService } = require('./devices/mouse-service');
+  const { ActionRunner } = require('./devices/actions');
+  mouseService = new MouseService({
+    getSettings: deviceSettings,
+    runner: new ActionRunner({ getInject }),
+  });
+  mouseService.lastInfo = store.get('mouseInfo') || null;
+  mouseService.on('changed', (st) => {
+    if (st.here && mouseService.info) store.set('mouseInfo', mouseService.info);
+    sendMouseStatus();
+  });
+  mouseService.start();
+
+  if (process.platform === 'win32') {
+    const checkOptionsPlus = () => require('child_process').execFile('tasklist',
+      ['/FI', 'IMAGENAME eq logioptionsplus_agent.exe', '/NH'], { windowsHide: true },
+      (err, out) => {
+        const running = !err && /logioptionsplus_agent/i.test(out || '');
+        if (running !== optionsPlusRunning) { optionsPlusRunning = running; sendMouseStatus(); }
+      });
+    checkOptionsPlus();
+    setInterval(checkOptionsPlus, 60000);
+  }
+}
 
 const FLOW_OPTION_KEYS = ['enabled', 'clipboard', 'files', 'keyboard'];
 function getFlowOptions() {
@@ -119,19 +192,27 @@ function getFlowOptions() {
 function setFlowOptions(o = {}) {
   const cur = { enabled: true, clipboard: true, files: true, keyboard: true, ...store.get('flowLink.options', {}) };
   for (const k of FLOW_OPTION_KEYS) if (typeof o[k] === 'boolean') cur[k] = o[k];
+  if (Array.isArray(o.sharedKeyboards)) cur.sharedKeyboards = o.sharedKeyboards.filter((n) => typeof n === 'string').slice(0, 10);
   store.set('flowLink.options', cur);
   store.set('flow', cur.enabled);
   flowLink?.setOptions(cur);
-  syncEdgeSensor();
   sendFlowLinkStatus();
   return flowLinkStatus();
 }
 /** El sensor de borde solo existe con el otro equipo presente y Flow activado */
-function syncEdgeSensor() {
-  if (!edgeSensor) return;
-  const want = !!(flowLink?.peer) && getFlowOptions().enabled;
-  if (want && !edgeSensor.win) edgeSensor.start();
-  if (!want && edgeSensor.win) edgeSensor.stop();
+/** Linux: un sensor de 1 px por cada lado que lleva a un equipo encendido */
+function syncEdgeSensors(sides = flowLink?.sides || []) {
+  if (process.platform !== 'linux') return;
+  const { EdgeSensor } = require('./flow-link/edge-sensor');
+  for (const [side, sensor] of edgeSensors) {
+    if (!sides.includes(side)) { try { sensor.stop(); } catch {} edgeSensors.delete(side); }
+  }
+  for (const side of sides) {
+    if (edgeSensors.has(side)) continue;
+    const sensor = new EdgeSensor({ side, onHit: (pos) => flowLink?.edgeHit(side, pos, 'borde') });
+    sensor.start();
+    edgeSensors.set(side, sensor);
+  }
 }
 
 // === IPC Channels (replicando los de Logi Options+) ===
@@ -276,6 +357,11 @@ function setupIPC() {
 
   ipcMain.on('OPEN_MANUAL', () => openManualWindow());
 
+  // --- Mouse Logitech: DPI, rueda, botones ---
+  ipcMain.handle('DEVICE_MOUSE_STATUS', () => mouseStatus());
+  ipcMain.handle('DEVICE_MOUSE_SET', (_, patch) => updateMouseSettings(patch || {}));
+  ipcMain.handle('DEVICE_MOUSE_REFRESH', async () => { await mouseService?.check(); return mouseStatus(); });
+
   ipcMain.handle('FLOWLINK_GENERATE_CODE', () => String(crypto.randomInt(0, 1e6)).padStart(6, '0'));
 
   ipcMain.handle('APP_GET_SETTINGS', () => ({
@@ -297,14 +383,20 @@ function setupIPC() {
     return { ok: flowLink.setMyHost(h), status: flowLinkStatus() };
   });
 
-  ipcMain.handle('FLOWLINK_SET_SIDE', (_, side) => {
-    if (!flowLink) {
-      store.set('flowLink.peerSide', side);
-      store.set('flowLink.sideAt', Date.now());
-      return { ok: true, status: flowLinkStatus() };
-    }
-    return { ok: flowLink.setPeerSide(side), status: flowLinkStatus() };
+  // Disposición: colocar un equipo en la cuadrícula (x/y null = quitarlo) u olvidarlo
+  ipcMain.handle('FLOWLINK_PLACE', (_, id, x, y) => ({ ok: !!flowLink?.placeNode(id, x, y), status: flowLinkStatus() }));
+  // Teclados físicos de este equipo (Linux) para elegir cuáles siguen al cursor
+  ipcMain.handle('FLOWLINK_KEYBOARDS', () => {
+    if (process.platform !== 'linux') return { platform: process.platform, keyboards: [], shared: [] };
+    let keyboards = [];
+    try { keyboards = require('./flow-link/linux-capture').listKeyboards(); } catch {}
+    const shared = getFlowOptions().sharedKeyboards || [];
+    // Mostrar también los elegidos aunque ahora estén dormidos/desconectados
+    for (const n of shared) if (!keyboards.some((k) => k.name === n)) keyboards.push({ name: n, absent: true, readable: true });
+    return { platform: 'linux', keyboards, shared };
   });
+  ipcMain.handle('FLOWLINK_FORGET', (_, id) => ({ ok: !!flowLink?.forgetNode(id), status: flowLinkStatus() }));
+
 
   ipcMain.on('FLOW_STOP_EDGE', () => setFlowOptions({ enabled: false }));
   ipcMain.handle('FLOWLINK_SET_OPTIONS', (_, o) => setFlowOptions(o));
@@ -367,7 +459,7 @@ function createTray() {
   const update = () => {
     const st = flowLinkStatus();
     const estado = !st.hasCode ? 'Flow sin configurar'
-      : st.peer ? `Flow activo con ${st.peer.name}` : 'Flow desactivado (sin el otro equipo)';
+      : st.peers?.length ? `Flow activo con ${st.peers.map((p) => p.name).join(', ')}` : 'Flow en espera (sin otros equipos)';
     tray.setToolTip(`OpenLogiFlow — ${estado}`);
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: estado, enabled: false },
@@ -403,6 +495,7 @@ app.whenReady().then(async () => {
   await deviceManager.start();
 
   startFlowLink();
+  try { startMouseService(); } catch (e) { console.error('[Mouse]', e.message); }
 
   try {
     const { FlowDiscovery } = require('./flow-discovery');
@@ -428,7 +521,7 @@ function desktopBounds() {
 }
 
 function flowLinkStatus() {
-  const base = { hasCode: !!store.get('flowLink.code'), peerSide: store.get('flowLink.peerSide', 'left') };
+  const base = { hasCode: !!store.get('flowLink.code'), layout: store.get('flowLink.layout') || null, peers: [] };
   if (flowLinkError) return { running: false, error: flowLinkError, ...base };
   if (!flowLink) return { running: false, ...base };
   return { running: true, hasCode: true, ...flowLink.status() };
@@ -449,48 +542,57 @@ function startFlowLink() {
 
   try {
     const { FlowController } = require('./flow-link/controller');
+    const savedLayout = store.get('flowLink.layout');
     flowLink = new FlowController({
       code, id, name: os.hostname(),
       peerAddress: store.get('flowLink.peerAddress', null),
-      peerSide: store.get('flowLink.peerSide'),
-      sideAt: store.get('flowLink.sideAt', 0),
+      layout: savedLayout,
+      // Versión de dos equipos: "el otro está a la izquierda" se convierte en disposición
+      legacy: savedLayout ? null : { peerSide: store.get('flowLink.peerSide'), sideAt: store.get('flowLink.sideAt', 0), peerHost: store.get('flowLink.peerHost') },
       myHost: store.get('flowLink.myHost'),
-      peerHost: store.get('flowLink.peerHost'),
       manualHost: store.get('flowLink.manualHost', null),
       screen: desktopBounds,
       clipboard: require('./flow-link/clipboard-sync'),
       options: getFlowOptions(),
     });
-    flowLink.on('status', () => {
-      sendFlowLinkStatus();
-      syncEdgeSensor(); // sin el otro equipo (o con Flow apagado) se quita el sensor del borde
+    flowLink.on('status', () => sendFlowLinkStatus());
+    flowLink.on('edges', (sides) => syncEdgeSensors(sides));
+    flowLink.on('device-settings', ({ key, settings } = {}) => {
+      if (!key || !settings) return;
+      if ((settings.at || 0) <= (deviceSettings(key).at || 0)) return; // el mío es igual o más nuevo
+      saveDeviceSettings(key, settings);
+      console.log(`[Mouse] Ajustes de ${key} recibidos de otro equipo`);
+      mouseService?.apply().catch(() => {});
+      sendMouseStatus();
+    });
+    flowLink.on('mouse-arriving', () => {
+      // El mouse está cambiando de canal hacia aquí: revisarlo apenas llegue
+      setTimeout(() => mouseService?.check(), 1200);
+      setTimeout(() => mouseService?.check(), 3000);
+    });
+    flowLink.link.on('peer-up', (peer) => {
+      // Equipo recién conectado: mandarle los ajustes de dispositivos (gana el más nuevo)
+      for (const [key, settings] of Object.entries(store.get('devices') || {})) {
+        flowLink?.link.sendReliable(require('./flow-link/protocol').MSG.DEVICE_SETTINGS, { key, settings }, peer.id);
+      }
     });
     flowLink.on('files-received', ({ count, dir, from }) => {
       const { Notification } = require('electron');
       if (!Notification.isSupported()) return;
       const n = new Notification({
         title: 'OpenLogiFlow',
-        body: `${count} elemento(s) recibido(s) de ${from || 'el otro equipo'}. Ya están en el portapapeles: pega con Ctrl+V.`,
+        body: `${count} elemento(s) recibido(s) de ${from || 'otro equipo'}. Ya están en el portapapeles: pega con Ctrl+V.`,
         icon: path.join(__dirname, '../renderer/assets/icon.png'),
       });
       n.on('click', () => shell.openPath(dir));
       n.show();
     });
-    flowLink.on('config', ({ peerSide, sideAt, myHost, peerHost, manualHost }) => {
-      store.set('flowLink.manualHost', manualHost);
-      store.set('flowLink.peerSide', peerSide);
-      store.set('flowLink.sideAt', sideAt);
+    flowLink.on('config', ({ layout, myHost, manualHost }) => {
+      store.set('flowLink.layout', layout);
       store.set('flowLink.myHost', myHost);
-      store.set('flowLink.peerHost', peerHost);
-      edgeSensor?.setSide(peerSide);
+      store.set('flowLink.manualHost', manualHost);
     });
     flowLink.start();
-
-    if (process.platform === 'linux') {
-      const { EdgeSensor } = require('./flow-link/edge-sensor');
-      edgeSensor = new EdgeSensor({ side: flowLink.peerSide, onHit: (pos) => flowLink?.edgeHit(pos, 'borde') });
-      syncEdgeSensor(); // se crea cuando aparezca el otro equipo
-    }
   } catch (err) {
     console.error('[FlowLink] No se pudo iniciar:', err);
     flowLinkError = err.message;
@@ -500,13 +602,26 @@ function startFlowLink() {
 }
 
 function stopFlowLink() {
-  try { edgeSensor?.stop(); } catch {}
-  edgeSensor = null;
+  for (const sensor of edgeSensors.values()) { try { sensor.stop(); } catch {} }
+  edgeSensors.clear();
   try { flowLink?.stop(); } catch {}
   flowLink = null;
 }
 
-app.on('before-quit', () => { stopFlowLink(); optionsPlusDiscovery?.stop(); });
+let cleanedUp = false;
+app.on('before-quit', (e) => {
+  if (cleanedUp) return;
+  e.preventDefault();
+  cleanedUp = true;
+  // Devolver los botones del mouse a su función original antes de salir (máx. 2 s)
+  Promise.race([mouseService?.stop(), new Promise((r) => setTimeout(r, 2000))])
+    .catch(() => {})
+    .finally(() => {
+      stopFlowLink();
+      optionsPlusDiscovery?.stop();
+      app.quit();
+    });
+});
 
 // Flow sigue corriendo en la bandeja aunque no haya ventanas
 app.on('window-all-closed', () => {});

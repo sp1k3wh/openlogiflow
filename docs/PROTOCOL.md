@@ -4,6 +4,22 @@ Protocolo propio entre dos equipos con OpenLogiFlow. **No** usa ni imita el prot
 Logi Options+ (puertos 59869–59871); solo se escuchan sus anuncios para mostrar, de forma
 informativa, qué equipos tienen Options+ en la red.
 
+## Varios equipos
+
+Todos los equipos con el mismo código se emparejan entre sí (malla). La **disposición**
+es una cuadrícula compartida:
+
+```json
+{ "at": 1795580000000, "nodes": { "<id>": { "name": "DESKTOP-…", "os": "windows", "x": -1, "y": 0 } } }
+```
+
+- Varios equipos en la **misma casilla** = la misma computadora con dos sistemas; el borde
+  lleva al que esté encendido.
+- El vecino por un lado es el equipo encendido en la casilla adyacente; el mouse salta a su
+  canal (`host` de su HELLO).
+- Tras recibir `ENTER`, el equipo avisa con `LEAVE` a todos los demás que ahora tiene el
+  cursor, para que el teclado compartido y el portapapeles vayan al equipo correcto.
+
 ## Modelo
 
 El mouse **no** viaja por la red. Cuando el cursor toca el borde hacia el otro equipo, el
@@ -52,12 +68,13 @@ Se descarta todo `seq` ≤ al último visto por sesión.
 
 | tipo | nombre | payload | notas |
 |---|---|---|---|
-| 1 | HELLO | JSON `{id, name}` | cada 1 s; 4 s sin HELLO = equipo perdido |
+| 1 | HELLO | JSON `{id, name, host, os}` | cada 1 s a cada equipo; canal del mouse y sistema; 4 s sin HELLO = equipo perdido |
 | 2 | ENTER | `edge u8, pos f32` | "el cursor pasa a ti" — **confiable** |
 | 3 | LEAVE | `edge u8, pos f32` | "el cursor volvió a mí" — **confiable** |
 | 7 | KEY | `code u16 (evdev), down u8` | "soltar" se envía 2 veces |
 | 8 | RELEASE_ALL | — | soltar todas las teclas |
-| 9 | CONFIG | JSON `{peerSide, at, host}` | disposición + canal del emisor; gana el `at` más reciente |
+| 9 | CONFIG | JSON `{layout}` | disposición de pantallas de todos los equipos; gana el `layout.at` más reciente |
+| 12 | DEVICE_SETTINGS | JSON `{key, settings}` | ajustes de un dispositivo (DPI, rueda, botones); gana `settings.at` más reciente — **confiable** |
 | 10 | ACK | `ref u32` | confirma el mensaje con ese `seq` |
 | 11 | KEYSTATE | `n u8, code u16 × n` | teclas realmente presionadas, cada 300 ms mientras se reenvía el teclado |
 

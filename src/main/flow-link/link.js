@@ -1,11 +1,14 @@
 /**
- * FlowLink — red de OpenLogiFlow: descubre el otro equipo y mueve los
- * mensajes de entrada cifrados entre los dos. No depende de Electron.
+ * FlowLink — red de OpenLogiFlow: descubre los otros equipos (todos los que usen el
+ * mismo código de emparejamiento) y mueve los mensajes cifrados entre ellos.
+ * No depende de Electron.
  *
  * Eventos:
- *   'peer'     (peer|null)    equipo emparejado encontrado / perdido
- *   'message'  ({type, payload}, peer)  mensaje autenticado recibido
- *   'mismatch' (info)         hay un equipo con la app pero otro código
+ *   'peers'    (peers[])           cambió la lista de equipos conectados
+ *   'peer-up'  (peer)              apareció un equipo
+ *   'peer-down'(peer)              se perdió un equipo (4 s sin HELLO)
+ *   'message'  ({type, payload, seq}, peer)  mensaje autenticado recibido
+ *   'mismatch' (info)              hay un equipo con la app pero otro código
  */
 const dgram = require('dgram');
 const crypto = require('crypto');
@@ -15,6 +18,7 @@ const P = require('./protocol');
 
 const HELLO_MS = 1000;
 const PEER_TIMEOUT_MS = 4000;
+const CANDIDATE_TTL_MS = 10000;
 
 function broadcastAddresses() {
   const out = new Set();
@@ -38,19 +42,23 @@ function localAddresses() {
 }
 
 class FlowLink extends EventEmitter {
-  constructor({ code, id, name = os.hostname(), peerAddress = null, log = console.log }) {
+  /** @param {function} helloInfo  () => datos extra para el HELLO (canal del mouse, sistema) */
+  constructor({ code, id, name = os.hostname(), peerAddress = null, helloInfo = () => ({}), log = console.log }) {
     super();
     this.key = P.deriveKey(code);
     this.check = P.keyCheck(this.key);
     this.id = id || crypto.randomUUID();
     this.name = name;
     this.manualPeer = peerAddress;
+    this.helloInfo = helloInfo;
     this.log = log;
 
     this.session = crypto.randomBytes(4).readUInt32BE(0);
     this.seq = 0;
-    this.peer = null;          // {id, name, address, lastSeen}
-    this.remoteSeq = new Map(); // sesión remota -> último seq
+    this.peers = new Map();       // id → {id, name, address, lastSeen, host, os}
+    this.candidates = new Map();  // dirección → visto por última vez (descubrimiento)
+    this.remoteSeq = new Map();   // sesión remota → último seq
+    this.pending = new Map();     // clave → envío confiable en curso
     this.timers = [];
   }
 
@@ -67,8 +75,8 @@ class FlowLink extends EventEmitter {
 
     this.own = localAddresses();
     this.timers.push(setInterval(() => this._announce(), 2000));
-    this.timers.push(setInterval(() => this._hello(), HELLO_MS));
-    this.timers.push(setInterval(() => this._checkPeer(), 1000));
+    this.timers.push(setInterval(() => this._helloAll(), HELLO_MS));
+    this.timers.push(setInterval(() => this._checkPeers(), 1000));
     this._announce();
     this.log(`[FlowLink] Iniciado id=${this.id.slice(0, 8)} huella=${this.check.slice(0, 8)}`);
   }
@@ -76,45 +84,66 @@ class FlowLink extends EventEmitter {
   stop() {
     this.timers.forEach(clearInterval);
     this.timers = [];
+    for (const e of this.pending.values()) e.cancel();
     try { this.disc?.close(); } catch {}
     try { this.sock?.close(); } catch {}
-    this._setPeer(null);
+    const had = this.peers.size;
+    this.peers.clear();
+    if (had) this.emit('peers', []);
   }
 
-  /** Envía un mensaje al equipo emparejado. Devuelve su seq, o 0 si no hay equipo. */
-  send(type, payload) {
-    const address = this.peer?.address || this.manualPeer;
-    if (!address || !this.sock) return 0;
-    const seq = ++this.seq;
-    const pkt = P.seal(this.key, type, this.session, seq, P.encodePayload(type, payload));
-    this.sock.send(pkt, P.INPUT_PORT, address);
+  getPeers() { return [...this.peers.values()].map((p) => ({ ...p })); }
+  getPeer(id) { return this.peers.get(id) || null; }
+
+  /** ¿El equipo respondió hace poco? (evita mandar el mouse a un equipo que se apagó) */
+  alive(id, maxAge = 2500) {
+    const p = this.peers.get(id);
+    return !!p && Date.now() - p.lastSeen < maxAge;
+  }
+
+  /**
+   * Envía un mensaje. `to` = id de un equipo; sin `to`, a todos.
+   * Devuelve el seq del último envío (0 si no se mandó nada).
+   */
+  send(type, payload, to = null) {
+    if (!this.sock) return 0;
+    const targets = to ? [this.peers.get(to)].filter(Boolean) : [...this.peers.values()];
+    if (!targets.length && !to && this.manualPeer) targets.push({ address: this.manualPeer });
+    let seq = 0;
+    const body = P.encodePayload(type, payload);
+    for (const t of targets) {
+      seq = ++this.seq;
+      this.sock.send(P.seal(this.key, type, this.session, seq, body), P.INPUT_PORT, t.address);
+    }
     return seq;
   }
 
   /**
-   * Envío confiable: reenvía cada 150 ms hasta recibir ACK (máx. `timeout` ms).
-   * Resuelve true si se confirmó. Un envío nuevo del mismo tipo cancela el anterior.
+   * Envío confiable a UN equipo: reenvía cada 150 ms hasta recibir su ACK (máx. `timeout`).
+   * Un envío nuevo del mismo tipo al mismo equipo cancela el anterior. Resuelve true si se confirmó.
    */
-  sendReliable(type, payload, timeout = 2500) {
-    this.pending ||= new Map();
-    this.pending.get(type)?.cancel();
+  sendReliable(type, payload, to, timeout = 2500) {
+    if (!to) return Promise.all(this.getPeers().map((p) => this.sendReliable(type, payload, p.id, timeout)))
+      .then((r) => r.length > 0 && r.every(Boolean));
+    const k = `${type}:${to}`;
+    this.pending.get(k)?.cancel();
     return new Promise((resolve) => {
       const seqs = new Set();
       const started = Date.now();
       const entry = { seqs, cancel: () => finish(false) };
       const tick = () => {
-        if (Date.now() - started > timeout) return finish(false);
-        const s = this.send(type, payload);
+        if (Date.now() - started > timeout || !this.peers.has(to)) return finish(false);
+        const s = this.send(type, payload, to);
         if (s) seqs.add(s);
       };
       const timer = setInterval(tick, 150);
       const finish = (ok) => {
         clearInterval(timer);
-        if (this.pending.get(type) === entry) this.pending.delete(type);
+        if (this.pending.get(k) === entry) this.pending.delete(k);
         resolve(ok);
       };
       entry.finish = finish;
-      this.pending.set(type, entry);
+      this.pending.set(k, entry);
       tick();
     });
   }
@@ -139,17 +168,29 @@ class FlowLink extends EventEmitter {
       this.emit('mismatch', { address: rinfo.address, name: m.name });
       return;
     }
-    // Solo es candidato; el equipo queda emparejado al recibir un HELLO autenticado
-    this.candidate = rinfo.address;
-    if (!this.peer) this._hello(rinfo.address);
+    // Solo es candidato; queda emparejado al recibir un HELLO autenticado
+    const known = this.peers.get(m.id);
+    if (!known || known.address !== rinfo.address) {
+      this.candidates.set(rinfo.address, Date.now());
+      this._hello(rinfo.address);
+    }
   }
 
-  _hello(to) {
-    const address = to || this.peer?.address || this.candidate || this.manualPeer;
+  _hello(address) {
     if (!address || !this.sock) return;
     const pkt = P.seal(this.key, P.MSG.HELLO, this.session, ++this.seq,
-      P.encodePayload(P.MSG.HELLO, { id: this.id, name: this.name }));
+      P.encodePayload(P.MSG.HELLO, { id: this.id, name: this.name, ...this.helloInfo() }));
     this.sock.send(pkt, P.INPUT_PORT, address);
+  }
+
+  _helloAll() {
+    const now = Date.now();
+    const addrs = new Set([...this.peers.values()].map((p) => p.address));
+    for (const [a, t] of this.candidates) {
+      if (now - t > CANDIDATE_TTL_MS) this.candidates.delete(a); else addrs.add(a);
+    }
+    if (this.manualPeer) addrs.add(this.manualPeer);
+    for (const a of addrs) this._hello(a);
   }
 
   // --- canal de entrada cifrado
@@ -160,40 +201,46 @@ class FlowLink extends EventEmitter {
     const last = this.remoteSeq.get(m.session) ?? -1;
     if (m.seq <= last) return; // repetido o reenviado
     this.remoteSeq.set(m.session, m.seq);
-    if (this.remoteSeq.size > 8) this.remoteSeq.delete(this.remoteSeq.keys().next().value);
+    if (this.remoteSeq.size > 32) this.remoteSeq.delete(this.remoteSeq.keys().next().value);
 
     if (m.type === P.MSG.HELLO) {
-      const isNew = !this.peer || this.peer.id !== m.payload.id || this.peer.address !== rinfo.address;
-      if (isNew) {
-        this._setPeer({ id: m.payload.id, name: m.payload.name, address: rinfo.address, lastSeen: Date.now() });
+      const { id, name, ...extra } = m.payload || {};
+      if (!id || id === this.id) return;
+      const prev = this.peers.get(id);
+      const peer = { ...(prev || {}), ...extra, id, name, address: rinfo.address, lastSeen: Date.now() };
+      this.peers.set(id, peer);
+      this.candidates.delete(rinfo.address);
+      if (!prev) {
+        this.log(`[FlowLink] Emparejado con ${name} (${rinfo.address})`);
         this._hello(rinfo.address); // responder rápido
-      } else {
-        this.peer.lastSeen = Date.now();
+        this.emit('peer-up', { ...peer });
+        this.emit('peers', this.getPeers());
+      } else if (prev.address !== rinfo.address || prev.host !== peer.host || prev.name !== name) {
+        this.emit('peers', this.getPeers());
       }
       return;
     }
-    if (this.peer && this.peer.address === rinfo.address) this.peer.lastSeen = Date.now();
+    const peer = [...this.peers.values()].find((p) => p.address === rinfo.address) || null;
+    if (peer) peer.lastSeen = Date.now();
     if (m.type === P.MSG.ACK) {
-      for (const entry of (this.pending || new Map()).values()) {
+      for (const entry of this.pending.values()) {
         if (entry.seqs.has(m.payload.ref)) entry.finish(true);
       }
       return;
     }
-    this.emit('message', m, this.peer);
+    this.emit('message', m, peer ? { ...peer } : null);
   }
 
-  _checkPeer() {
-    if (this.peer && Date.now() - this.peer.lastSeen > PEER_TIMEOUT_MS) {
-      this.log(`[FlowLink] Equipo perdido: ${this.peer.name}`);
-      this._setPeer(null);
+  _checkPeers() {
+    const now = Date.now();
+    for (const [id, p] of this.peers) {
+      if (now - p.lastSeen > PEER_TIMEOUT_MS) {
+        this.peers.delete(id);
+        this.log(`[FlowLink] Equipo perdido: ${p.name}`);
+        this.emit('peer-down', { ...p });
+        this.emit('peers', this.getPeers());
+      }
     }
-  }
-
-  _setPeer(peer) {
-    const changed = (this.peer?.id || null) !== (peer?.id || null);
-    this.peer = peer;
-    if (peer && changed) this.log(`[FlowLink] Emparejado con ${peer.name} (${peer.address})`);
-    if (changed) this.emit('peer', peer ? { ...peer } : null);
   }
 }
 

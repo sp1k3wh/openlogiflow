@@ -111,10 +111,10 @@
     if (!st || !st.hasCode) return set(false, 'Flow sin configurar', 'Escribe el código de emparejamiento abajo, el mismo en los dos equipos');
     if (st.error) return set(false, 'Flow con error', st.error);
     if (opts.enabled === false) return set(false, 'Flow desactivado', 'Activa "Cambio de Host" para usar el mouse en los dos equipos');
-    if (!st.peer) return set(false, 'Flow en espera', 'No se encuentra el otro equipo: ¿está encendido y con OpenLogiFlow abierto?');
+    const peers = st.peers || [];
+    if (!peers.length) return set(false, 'Flow en espera', 'No se encuentran otros equipos: ¿están encendidos y con OpenLogiFlow abierto?');
 
-    let d = st.state === 'local' ? `Conectado con ${st.peer.name} · el cursor está aquí`
-      : `Conectado con ${st.peer.name} · el cursor está en ${st.peer.name}`;
+    let d = `Conectado con ${peers.map((p) => p.name).join(', ')} · el cursor está ${st.state === 'local' ? 'aquí' : `en ${st.focusPeer?.name || 'otro equipo'}`}`;
     if (st.forwardingKeys) d += ' · teclado reenviado';
     if (st.transfer) d += ` · ${st.transfer.dir === 'in' ? 'recibiendo' : 'enviando'} ${st.transfer.files ? st.transfer.files + ' archivo(s) ' : ''}${st.transfer.pct}%`;
     else if (st.lastTransfer) d += ` · ${st.lastTransfer}`;
@@ -126,15 +126,17 @@
     const listEl = document.getElementById('peers-list');
     const st = linkStatus || {};
     const rows = [];
-    if (st.peer) {
-      const where = st.state === 'local' ? 'cursor aquí' : 'cursor allá';
-      rows.push({ icon: '🖥️', name: st.peer.name, sub: `${st.peer.address} · OpenLogiFlow · canal ${(st.peerHost ?? 0) + 1}`, status: `Conectado (${where})`, ok: true });
+    const OS = { windows: '🪟', linux: '🐧', macos: '🍎' };
+    for (const p of st.peers || []) {
+      const cursor = st.focusPeer?.id === p.id ? ' · 🖱️ cursor aquí' : '';
+      rows.push({ icon: OS[p.os] || '🖥️', name: p.name, sub: `${p.address} · OpenLogiFlow${Number.isInteger(p.host) ? ` · canal ${p.host + 1}` : ''}`, status: `Conectado${cursor}`, ok: true });
     }
-    if (st.mismatch && (!st.peer || st.mismatch.address !== st.peer.address)) {
+    const peerAddrs = new Set((st.peers || []).map((p) => p.address));
+    if (st.mismatch && !peerAddrs.has(st.mismatch.address)) {
       rows.push({ icon: '🔒', name: st.mismatch.name, sub: `${st.mismatch.address} · OpenLogiFlow`, status: 'Otro código de emparejamiento', ok: false });
     }
     for (const p of optionsPlusPeers) {
-      if (st.peer && p.address === st.peer.address) continue; // es el mismo equipo
+      if (peerAddrs.has(p.address)) continue; // es un equipo con OpenLogiFlow
       rows.push({ icon: '💻', name: p.name || p.address, sub: `${p.address} · Logi Options+`, status: 'Options+ (no compatible)', ok: false });
     }
     if (!rows.length) {
@@ -178,12 +180,42 @@
     });
   }
 
+  // === Teclados que siguen al cursor ===
+  async function renderKeyboards() {
+    const box = document.getElementById('kbd-share-list');
+    const desc = document.getElementById('kbd-share-desc');
+    if (!box || !logiAPI.getKeyboards) return;
+    const r = await logiAPI.getKeyboards().catch(() => null);
+    if (!r) return;
+    if (r.platform !== 'linux') {
+      desc.textContent = 'El teclado de este equipo (Windows) escribe en el equipo donde esté el cursor';
+      box.innerHTML = '';
+      return;
+    }
+    desc.textContent = 'Elige qué teclado conectado a este equipo escribe en el equipo donde esté el cursor (el teclado interno no se comparte):';
+    if (!r.keyboards.length) { box.innerHTML = '<small>No hay teclados externos conectados. Si es Bluetooth, presiona una tecla para despertarlo.</small>'; return; }
+    box.innerHTML = r.keyboards.map((k) => `
+      <label class="kbd-share-item">
+        <input type="checkbox" data-name="${esc(k.name)}" ${r.shared.includes(k.name) ? 'checked' : ''}>
+        <span>${esc(k.name)}${k.absent ? ' <small>(dormido o desconectado)</small>' : ''}${!k.readable ? ' <small class="warn">· faltan permisos</small>' : ''}</span>
+      </label>`).join('');
+    box.querySelectorAll('input').forEach((cb) => cb.addEventListener('change', async () => {
+      const names = [...box.querySelectorAll('input:checked')].map((x) => x.dataset.name);
+      const st = await logiAPI.setFlowOptions({ sharedKeyboards: names });
+      if (st) renderFlowLink(st);
+    }));
+  }
+  document.querySelector('[data-tab="flow"]')?.addEventListener('click', renderKeyboards);
+  setInterval(() => { if (document.getElementById('tab-flow')?.classList.contains('active')) renderKeyboards(); }, 5000);
+  renderKeyboards();
+
   // === Ajustes generales: inicio con la sesión y bandeja ===
   function loadSettings() {
     logiAPI.getAppSettings().then((s) => {
       document.getElementById('start-on-login').checked = !!s.startOnLogin;
       document.getElementById('minimize-to-tray').checked = s.closeToTray !== false;
       document.getElementById('app-version').textContent = s.version || '';
+      document.getElementById('sidebar-version').textContent = s.version ? `v${s.version}` : '';
     }).catch((err) => console.error('[Renderer] Ajustes:', err));
   }
   document.getElementById('start-on-login').addEventListener('change', async (e) => {
@@ -240,6 +272,7 @@
   });
 
   // === Flow OSS (esta app en los dos equipos) ===
+  window.renderFlowLink = (st) => renderFlowLink(st); // lo usa el editor de disposición
   function renderFlowLink(st) {
     const title = document.getElementById('flowlink-title');
     const detail = document.getElementById('flowlink-detail');
@@ -262,11 +295,11 @@
     }
     const states = { local: 'Cursor aquí', remote: 'Cursor en el otro equipo' };
     const channels = '';
-    if (st.peer) {
-      title.textContent = `${st.peer.name} · ${states[st.state] || st.state}`;
-      detail.textContent = st.peer.address + channels;
+    if (st.peers?.length) {
+      title.textContent = `${st.peers.length} equipo(s) conectado(s) · ${st.state === 'local' ? 'cursor aquí' : `cursor en ${st.focusPeer?.name || 'otro equipo'}`}`;
+      detail.textContent = st.peers.map((p) => `${p.name} (${p.address})`).join(' · ') + channels;
     } else {
-      title.textContent = 'Flow desactivado: el otro equipo no está disponible';
+      title.textContent = 'Flow en espera: no hay otros equipos disponibles';
       detail.textContent = st.mismatch
         ? `${st.mismatch.name} (${st.mismatch.address}) tiene otro código`
         : 'Abre la app en el otro equipo con el mismo código';
@@ -277,9 +310,7 @@
     }
   }
 
-  // --- Disposición de pantallas ---
-  const SIDE_NAMES = { left: 'Izquierda', right: 'Derecha', top: 'Arriba', bottom: 'Abajo' };
-  const EDGE_HINT = { left: 'borde izquierdo', right: 'borde derecho', top: 'borde superior', bottom: 'borde inferior' };
+  // --- Disposición de pantallas (layout-editor.js) y canal del mouse ---
   function renderHost(st) {
     const sel = document.getElementById('flowlink-host');
     const info = document.getElementById('flowlink-host-info');
@@ -287,7 +318,7 @@
     if (document.activeElement !== sel) sel.value = Number.isInteger(st.manualHost) ? String(st.manualHost) : 'auto';
     const parts = [];
     if (Number.isInteger(st.myHost)) parts.push(`usando canal ${st.myHost + 1}${Number.isInteger(st.manualHost) ? '' : ' (detectado)'}`);
-    if (Number.isInteger(st.peerHost)) parts.push(`${st.peer ? st.peer.name : 'el otro equipo'}: canal ${st.peerHost + 1}`);
+    for (const p of st.peers || []) if (Number.isInteger(p.host)) parts.push(`${p.name}: canal ${p.host + 1}`);
     info.textContent = parts.join(' · ');
   }
   document.getElementById('flowlink-host').addEventListener('change', async (e) => {
@@ -296,29 +327,8 @@
   });
 
   function renderLayout(st) {
-    const side = st && st.peerSide;
-    const peerName = (st && st.peer && st.peer.name) || 'Otro equipo';
-    document.querySelectorAll('.layout-slot').forEach((el) => {
-      const s = el.dataset.side;
-      const sel = s === side;
-      el.classList.toggle('selected', sel);
-      el.textContent = '';
-      el.append(sel ? `🖥️ ${peerName}` : SIDE_NAMES[s]);
-      if (sel) {
-        const hint = document.createElement('span');
-        hint.className = 'edge-hint';
-        hint.textContent = `por el ${EDGE_HINT[s]}`;
-        el.append(hint);
-      }
-    });
+    window.LayoutEditor?.render(st);
   }
-  document.querySelectorAll('.layout-slot').forEach((el) => {
-    el.addEventListener('click', async () => {
-      if (el.classList.contains('selected')) return;
-      const r = await logiAPI.setFlowLinkSide(el.dataset.side);
-      if (r && r.status) renderFlowLink(r.status);
-    });
-  });
 
   document.getElementById('flowlink-generate').addEventListener('click', async () => {
     const input = document.getElementById('flowlink-code');

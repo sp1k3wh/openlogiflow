@@ -50,12 +50,22 @@ contextBridge.exposeInMainWorld('logiAPI', {
   // Flow OSS (esta app en los dos equipos)
   getFlowLinkStatus: () => ipcRenderer.invoke('FLOWLINK_STATUS'),
   setFlowLinkCode: (code) => ipcRenderer.invoke('FLOWLINK_SET_CODE', code),
-  setFlowLinkSide: (side) => ipcRenderer.invoke('FLOWLINK_SET_SIDE', side),
+  placeNode: (id, x, y) => ipcRenderer.invoke('FLOWLINK_PLACE', id, x, y),
+  forgetNode: (id) => ipcRenderer.invoke('FLOWLINK_FORGET', id),
+  getKeyboards: () => ipcRenderer.invoke('FLOWLINK_KEYBOARDS'),
   setFlowLinkHost: (host) => ipcRenderer.invoke('FLOWLINK_SET_HOST', host),
   setFlowOptions: (o) => ipcRenderer.invoke('FLOWLINK_SET_OPTIONS', o),
   generatePairCode: () => ipcRenderer.invoke('FLOWLINK_GENERATE_CODE'),
   getAppSettings: () => ipcRenderer.invoke('APP_GET_SETTINGS'),
   openManual: () => ipcRenderer.send('OPEN_MANUAL'),
+  getMouse: () => ipcRenderer.invoke('DEVICE_MOUSE_STATUS'),
+  setMouse: (patch) => ipcRenderer.invoke('DEVICE_MOUSE_SET', patch),
+  refreshMouse: () => ipcRenderer.invoke('DEVICE_MOUSE_REFRESH'),
+  onMouseChanged: (cb) => {
+    const handler = (_, s) => cb(s);
+    ipcRenderer.on('DEVICE_MOUSE_CHANGED', handler);
+    return () => ipcRenderer.removeListener('DEVICE_MOUSE_CHANGED', handler);
+  },
   setAppSettings: (s) => ipcRenderer.invoke('APP_SET_SETTINGS', s),
   onFlowLinkStatus: (cb) => {
     const handler = (_, s) => cb(s);

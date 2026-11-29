@@ -17,7 +17,7 @@ const MAGIC = Buffer.from('LF');
 const HEADER = Buffer.concat([MAGIC, Buffer.from([VERSION])]);
 
 const MSG = {
-  HELLO: 1,      // {id, name} — "sigo vivo" + identidad
+  HELLO: 1,      // {id, name, host, os} — "sigo vivo", identidad, canal del mouse y sistema
   ENTER: 2,      // el cursor entra al receptor: {edge, pos}
   LEAVE: 3,      // el cursor sale del receptor: {edge, pos}
   MOVE: 4,       // {dx, dy}
@@ -26,9 +26,9 @@ const MSG = {
   KEY: 7,        // {code (evdev), down}
   RELEASE_ALL: 8,
   ACK: 10,       // {ref}: confirma el mensaje con ese seq (ENTER/LEAVE se reenvían hasta el ACK)
-  KEYSTATE: 11,  // {codes}: teclas realmente presionadas ahora (el receptor suelta las demás)
-  CONFIG: 9,     // JSON {peerSide, at, host}: dónde está el EMISOR visto desde el receptor
-                 // y en qué canal del mouse (0..2) está el emisor
+  KEYSTATE: 11,
+  DEVICE_SETTINGS: 12, // JSON {key, settings, at}: ajustes de un dispositivo (DPI, botones…)  // {codes}: teclas realmente presionadas ahora (el receptor suelta las demás)
+  CONFIG: 9,     // JSON {layout}: disposición de pantallas de todos los equipos (gana `at` más nuevo)
 };
 
 const EDGE = { LEFT: 0, RIGHT: 1, TOP: 2, BOTTOM: 3 };
@@ -52,8 +52,9 @@ function keyCheck(key) {
 
 function encodePayload(type, p = {}) {
   switch (type) {
-    case MSG.HELLO: return Buffer.from(JSON.stringify({ id: p.id, name: p.name }));
-    case MSG.CONFIG: return Buffer.from(JSON.stringify({ peerSide: p.peerSide, at: p.at, host: p.host }));
+    case MSG.HELLO: return Buffer.from(JSON.stringify(p));   // {id, name, host, os}
+    case MSG.CONFIG: return Buffer.from(JSON.stringify(p));  // {layout}
+    case MSG.DEVICE_SETTINGS: return Buffer.from(JSON.stringify(p));
     case MSG.ACK: { const b = Buffer.alloc(4); b.writeUInt32BE(p.ref >>> 0, 0); return b; }
     case MSG.KEYSTATE: {
       const codes = (p.codes || []).slice(0, 32);
@@ -95,7 +96,8 @@ function encodePayload(type, p = {}) {
 function decodePayload(type, b) {
   switch (type) {
     case MSG.HELLO:
-    case MSG.CONFIG: return JSON.parse(b.toString('utf8'));
+    case MSG.CONFIG:
+    case MSG.DEVICE_SETTINGS: return JSON.parse(b.toString('utf8'));
     case MSG.ENTER:
     case MSG.LEAVE: return { edge: b.readUInt8(0), pos: b.readFloatBE(1) };
     case MSG.MOVE: return { dx: b.readInt16BE(0), dy: b.readInt16BE(2) };

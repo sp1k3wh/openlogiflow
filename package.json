@@ -1,6 +1,6 @@
 {
   "name": "openlogiflow",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Usa un mouse Logitech (y un teclado) entre Linux y Windows, como Logi Options+ Flow. No afiliado a Logitech.",
   "main": "src/main/index.js",
   "author": "OpenLogiFlow contributors",

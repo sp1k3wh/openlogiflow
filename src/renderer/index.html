@@ -31,7 +31,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="version-info">v0.1.0</div>
+        <div class="version-info" id="sidebar-version"></div>
       </div>
     </aside>
 
@@ -47,6 +47,10 @@
           </button>
         </header>
 
+        <!-- Mouse Logitech: DPI, rueda, botones (se sincroniza con el otro equipo) -->
+        <div id="mouse-panel" class="mouse-panel hidden"></div>
+
+        <h3 class="section-title" id="device-list-title">Otros dispositivos detectados</h3>
         <div id="device-list" class="device-grid">
           <!-- Devices will be rendered here -->
           <div class="empty-state">
@@ -112,7 +116,8 @@
             <div class="feature-card">
               <div class="feature-icon">⌨️</div>
               <h4>Teclado Compartido</h4>
-              <p>El teclado de Windows escribe en el otro equipo mientras el cursor esté allá</p>
+              <p id="kbd-share-desc">El teclado de este equipo escribe en el equipo donde esté el cursor</p>
+              <div id="kbd-share-list" class="kbd-share-list"></div>
               <label class="toggle">
                 <input type="checkbox" id="flow-mouse-toggle" checked>
                 <span class="toggle-slider"></span>
@@ -139,14 +144,8 @@
             <p style="margin: 8px 0 0"><a href="#" id="open-manual-flow" style="color: var(--accent-hover)">¿Primera vez? Abre el manual de uso</a></p>
 
             <h4 style="margin-top: 20px">Disposición de pantallas</h4>
-            <p class="layout-hint">Haz clic donde está el otro equipo respecto a este. Se aplica en los dos.</p>
-            <div class="layout-editor" id="layout-editor">
-              <button class="layout-slot" data-side="top">Arriba</button>
-              <button class="layout-slot" data-side="left">Izquierda</button>
-              <div class="layout-this"><span id="layout-this-name">Este equipo</span><small>aquí</small></div>
-              <button class="layout-slot" data-side="right">Derecha</button>
-              <button class="layout-slot" data-side="bottom">Abajo</button>
-            </div>
+            <p class="layout-hint" style="text-align:left">Coloca cada computadora donde está físicamente. Se aplica en todas.</p>
+            <div class="layout-editor2" id="layout-editor"></div>
 
             <h4 style="margin-top: 20px">Canal del mouse</h4>
             <p class="layout-hint" style="text-align:left">El botón Easy-Switch del mouse tiene 3 canales. Cada equipo usa uno.</p>
@@ -231,5 +230,7 @@
   </div>
 
   <script src="./app.js"></script>
+  <script src="./mouse-panel.js"></script>
+  <script src="./layout-editor.js"></script>
 </body>
 </html>

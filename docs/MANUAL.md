@@ -45,14 +45,14 @@ portapapeles, todo cifrado.
 terminal:
 
 ```bash
-sudo apt install ./openlogiflow_1.0.1_amd64.deb
+sudo apt install ./openlogiflow_1.1.0_amd64.deb
 ```
 
 **Otras distribuciones** — descarga `OpenLogiFlow-X.Y.Z-x86_64.AppImage`:
 
 ```bash
-chmod +x OpenLogiFlow-1.0.1-x86_64.AppImage
-./OpenLogiFlow-1.0.1-x86_64.AppImage
+chmod +x OpenLogiFlow-1.1.0-x86_64.AppImage
+./OpenLogiFlow-1.1.0-x86_64.AppImage
 ```
 
 Con la AppImage, instala una vez los permisos (el .deb lo hace solo). Descarga la carpeta
@@ -81,44 +81,56 @@ sudo sh install-permissions.sh
 
 Hazlo una sola vez.
 
-### Paso 1 — Conecta el mouse a las dos computadoras
+### Paso 1 — Conecta el mouse a cada computadora
 
-Con el botón Easy‑Switch, elige un canal libre en cada computadora y emparéjalo
-(Bluetooth del sistema, Logi Options+, Logi Bolt o Solaar). Ejemplo:
+Con el botón Easy‑Switch, elige un canal libre para cada computadora (hasta 3) y
+emparéjalo (Bluetooth del sistema, Logi Options+, Logi Bolt o Solaar). Ejemplo:
 
 | Canal | Computadora |
 |---|---|
-| 1 | (libre) |
+| 1 | PC con Ubuntu o Windows (doble arranque) |
 | 2 | Windows |
-| 3 | Linux |
+| 3 | Laptop con Linux |
 
-### Paso 2 — Abre OpenLogiFlow en las dos
+> Una computadora con **dos sistemas** (Ubuntu y Windows) usa **el mismo canal** en los
+> dos: empareja el mouse en ese canal desde cada sistema.
 
-En cada computadora, abre OpenLogiFlow y ve a la pestaña **Flow**.
+### Paso 2 — Abre OpenLogiFlow en todas
+
+En cada computadora (y en cada sistema de una con doble arranque), abre OpenLogiFlow y ve
+a la pestaña **Flow**.
 
 ### Paso 3 — Empareja con un código
 
 1. En una computadora pulsa **Generar código**. Aparece un número de 6 dígitos.
-2. En la otra, **escribe ese mismo número**.
-3. Pulsa **Guardar** en las dos.
+2. En **todas las demás**, escribe **ese mismo número**.
+3. Pulsa **Guardar** en cada una.
 
 En segundos, la tarjeta de arriba dice **"Flow activo · Conectado con …"**, y en
-*Computadoras en la Red* aparece la otra computadora como **Conectado**.
+*Computadoras en la Red* aparecen las demás computadoras como **Conectado**.
 
 > Si dice **"Otro código de emparejamiento"**, los códigos no coinciden: vuelve a escribirlo.
 
-### Paso 4 — Dile dónde está la otra pantalla
+### Paso 4 — Coloca las pantallas como están en tu escritorio
 
-En **Disposición de pantallas** verás este equipo en el centro y cuatro casillas
-alrededor. **Haz clic en el lado donde está físicamente la otra computadora**: por ejemplo,
-si el Windows está a la izquierda de tu Linux, haz clic en *Izquierda*.
+En **Disposición de pantallas** hay una cuadrícula con una tarjeta por computadora
+(🐧 Linux, 🪟 Windows). Las nuevas aparecen en **"Sin colocar"**.
 
-Basta con hacerlo en una computadora: la otra se actualiza sola, con el lado opuesto.
+1. **Haz clic en una computadora** (queda resaltada).
+2. **Haz clic en la casilla** donde está físicamente. Ejemplo para tres en fila:
+   `[ PC ] [ Windows ] [ Laptop ]`.
+3. **Doble arranque**: coloca la versión Ubuntu y la versión Windows del mismo PC **en la
+   misma casilla** (con una seleccionada, haz clic sobre la otra). Recibe el mouse la que
+   esté encendida.
+
+Basta con hacerlo en una computadora: las demás se actualizan solas. Para quitar una
+computadora que ya no usas: selecciónala y pulsa **Olvidar este equipo** (solo si está apagada).
 
 ### Paso 5 — Revisa el canal del mouse
 
 En **Canal del mouse** déjalo en **Automático**: OpenLogiFlow le pregunta al mouse en qué
-canal está cada computadora. Abajo verás algo como *"usando canal 3 · DESKTOP‑XXXX: canal 2"*.
+canal está cada computadora (cada tarjeta de la cuadrícula muestra su canal). Abajo verás algo
+como *"usando canal 3 · DESKTOP‑XXXX: canal 2"*.
 
 Si alguna vez el mouse salta al canal equivocado, elige el canal correcto a mano.
 
@@ -135,16 +147,22 @@ arranca oculto en la bandeja del sistema cada vez que enciendes la computadora.
 
 ### Pasar el cursor a la otra computadora
 
-Lleva el cursor **hasta el borde** que elegiste en *Disposición*. En menos de un segundo
-(1 a 3 s si es Bluetooth) el mouse se reconecta a la otra computadora y el cursor aparece
-allá. Para volver, lleva el cursor al borde opuesto.
+Lleva el cursor **hasta el borde** hacia la computadora vecina en la *Disposición*. En menos
+de un segundo (1 a 3 s si es Bluetooth) el mouse se reconecta a esa computadora y el cursor
+aparece allá. Con tres en fila, el borde izquierdo y el derecho de la del medio llevan a cada
+vecina. Si la vecina está apagada, ese borde no hace nada.
 
 ### El teclado
 
-- El **teclado de la computadora con Windows** sigue al cursor: si el cursor está en
-  Linux, lo que escribes en el teclado de Windows aparece en Linux.
-- El teclado de la computadora con Linux (por ejemplo, el de una laptop) **no se
-  comparte**: siempre escribe en Linux.
+El teclado **sigue al cursor**: lo que escribes aparece en la computadora donde está el cursor.
+
+- **Windows**: el teclado de esa computadora se comparte (interruptor *Teclado Compartido*).
+- **Linux**: en *Flow → Teclado Compartido* **eliges qué teclado** se comparte (por ejemplo un
+  Corsair K65 conectado por Bluetooth o por su receptor). El teclado interno de una laptop no
+  se comparte nunca.
+
+> Con un teclado de varios canales (como el K65), déjalo **fijo en una computadora** y deja que
+> OpenLogiFlow reenvíe sus teclas: así no tienes que cambiarlo con sus teclas Fn.
 
 ### Copiar y pegar
 
@@ -164,12 +182,29 @@ Copia como siempre (Ctrl+C), pasa el cursor a la otra computadora y pega (Ctrl+V
 También puedes seguir usando el botón Easy‑Switch: OpenLogiFlow nota en qué
 computadora está el mouse y el teclado de Windows lo sigue.
 
-### Atajos de teclado (en el teclado de Windows)
+### Atajos de teclado (en un teclado compartido)
 
 | Atajo | Qué hace |
 |---|---|
-| **Ctrl + Alt + flecha** hacia la otra computadora | Pasa el cursor sin llegar al borde |
-| **Ctrl + Alt + Esc** | Devuelve el teclado a Windows |
+| **Ctrl + Alt + flecha** hacia otra computadora | Pasa el cursor sin llegar al borde |
+| **Ctrl + Alt + Esc** | Devuelve el teclado a su computadora |
+
+### Ajustes del mouse (pestaña Dispositivos)
+
+En **Dispositivos** aparece tu mouse Logitech con su **batería** y estos ajustes, que se
+guardan en todas las computadoras y se aplican cada vez que el mouse llega a una:
+
+- **Sensibilidad (DPI)**: control deslizante o valores rápidos.
+- **Rueda**: invertir la dirección de desplazamiento.
+- **Botones**: cada botón reprogramable puede hacer otra acción: otro botón del mouse,
+  multimedia, copiar/pegar, navegación, escritorio (mostrar escritorio, cambiar de escritorio
+  virtual…), un **atajo de teclado** que grabas tú, **abrir un programa**, o **Gestos**:
+  mantienes el botón y mueves el mouse arriba/abajo/izquierda/derecha para cuatro acciones
+  distintas (y un clic sin mover para una quinta).
+
+> Algunas asignaciones las hace el propio mouse y funcionan siempre; las demás las hace
+> OpenLogiFlow y necesitan que la app esté abierta (en la bandeja). En Windows, cierra Logi
+> Options+ para que no se quede con los botones.
 
 ### La bandeja del sistema
 
