@@ -1,9 +1,9 @@
 # Manual de uso de OpenLogiFlow
 
-OpenLogiFlow te deja usar **un solo mouse Logitech en dos computadoras** —una con Linux y
-otra con Windows— como si fueran una sola pantalla grande. Llevas el cursor al borde y
-aparece en la otra computadora. El teclado de Windows, el portapapeles y los archivos
-copiados lo siguen.
+OpenLogiFlow te deja usar **un solo mouse Logitech en hasta 3 computadoras** —con Linux,
+Windows o ambos— como si fueran una sola pantalla grande. Llevas el cursor al borde y
+aparece en la computadora de al lado. El teclado, el portapapeles y los archivos copiados
+lo siguen. También te deja configurar el mouse: DPI, rueda, botones y gestos.
 
 > OpenLogiFlow es un proyecto independiente: no está afiliado ni respaldado por Logitech.
 
@@ -15,10 +15,10 @@ Tu mouse Logitech tiene un botón **Easy‑Switch** con 3 canales: cada canal pu
 conectado a una computadora distinta. Normalmente cambias de computadora apretando ese
 botón. OpenLogiFlow lo hace por ti:
 
-1. Llevas el cursor al **borde** de la pantalla que da hacia la otra computadora.
-2. OpenLogiFlow le ordena al mouse **cambiar de canal**.
-3. El mouse se conecta a la otra computadora y el cursor aparece allá, **a la misma
-   altura** por donde salió.
+1. Llevas el cursor al **borde** de la pantalla que da hacia otra computadora.
+2. OpenLogiFlow le ordena al mouse **cambiar al canal** de esa computadora.
+3. El mouse se conecta a ella y el cursor aparece allá, **a la misma altura** por donde
+   salió.
 
 El mouse siempre se mueve "en local", conectado directamente a la computadora donde está
 el cursor, así que **no hay lag**. Por la red solo viajan avisos, el teclado y el
@@ -32,8 +32,11 @@ portapapeles, todo cifrado.
   Anywhere 2S / 3 / 3S, MX Master 2S / 3 / 3S, MX Vertical.
 - Cada computadora conectada al mouse en **su propio canal**, por **receptor Unifying /
   Bolt** o por **Bluetooth**.
-- Una computadora con **Linux** (Ubuntu, Debian, Mint, Fedora…) y otra con **Windows 10 u 11**.
-- Las dos en la **misma red** (mismo router). Por cable o Wi‑Fi de 5 GHz va mejor.
+- **Hasta 3 computadoras**, cada una con **Linux** (Ubuntu, Debian, Mint, Fedora…) o
+  **Windows 10 u 11**. Son 3 porque el mouse tiene 3 canales: uno por computadora. Una
+  computadora con **doble arranque** (Ubuntu y Windows) cuenta como **una**: sus dos
+  sistemas usan el mismo canal.
+- Todas en la **misma red** (mismo router). Por cable o Wi‑Fi de 5 GHz va mejor.
 
 ---
 
@@ -145,7 +148,7 @@ arranca oculto en la bandeja del sistema cada vez que enciendes la computadora.
 
 ## 5. Uso diario
 
-### Pasar el cursor a la otra computadora
+### Pasar el cursor a otra computadora
 
 Lleva el cursor **hasta el borde** hacia la computadora vecina en la *Disposición*. En menos
 de un segundo (1 a 3 s si es Bluetooth) el mouse se reconecta a esa computadora y el cursor
@@ -157,16 +160,12 @@ vecina. Si la vecina está apagada, ese borde no hace nada.
 El teclado **sigue al cursor**: lo que escribes aparece en la computadora donde está el cursor.
 
 - **Windows**: el teclado de esa computadora se comparte (interruptor *Teclado Compartido*).
-- **Linux**: en *Flow → Teclado Compartido* **eliges qué teclado** se comparte (por ejemplo un
-  Corsair K65 conectado por Bluetooth o por su receptor). El teclado interno de una laptop no
-  se comparte nunca.
-
-> Con un teclado de varios canales (como el K65), déjalo **fijo en una computadora** y deja que
-> OpenLogiFlow reenvíe sus teclas: así no tienes que cambiarlo con sus teclas Fn.
+- **Linux**: en *Flow → Teclado Compartido* **eliges qué teclado externo** se comparte. El
+  teclado interno de una laptop no se comparte nunca.
 
 ### Copiar y pegar
 
-Copia como siempre (Ctrl+C), pasa el cursor a la otra computadora y pega (Ctrl+V).
+Copia como siempre (Ctrl+C), pasa el cursor a otra computadora y pega (Ctrl+V).
 
 - **Texto e imágenes** (por ejemplo, una captura de pantalla): se pegan directamente.
 - **Archivos y carpetas**: cópialos en el Explorador de Windows o en el gestor de
@@ -235,7 +234,7 @@ La tarjeta de arriba te dice siempre el estado:
 | Mensaje | Significado |
 |---|---|
 | **Flow activo · Conectado con …** | Todo bien. También dice dónde está el cursor. |
-| **Flow en espera** | No encuentra la otra computadora (apagada, sin la app o en otra red). |
+| **Flow en espera** | No encuentra otras computadoras (apagadas, sin la app o en otra red). |
 | **Flow desactivado** | Apagaste *Cambio de Host*. |
 | **Flow sin configurar** | Falta el código de emparejamiento. |
 
@@ -247,20 +246,20 @@ computadora regresa. No tienes que hacer nada.
 ## 7. Solución de problemas
 
 **"Flow en espera: no se encuentra el otro equipo"**
-- ¿OpenLogiFlow está abierto en las dos? (Mira la bandeja.)
-- ¿El mismo código en las dos?
+- ¿OpenLogiFlow está abierto en todas, con la misma versión? (Mira la bandeja.)
+- ¿El mismo código en todas?
 - ¿Están en la misma red? ¿La red de Windows es **Privada**?
 - En Windows: *Seguridad de Windows → Firewall → Permitir una aplicación* → OpenLogiFlow
   marcado en **Privada**.
 
-**El cursor no pasa a la otra computadora**
+**El cursor no pasa a otra computadora**
 - Revisa *Disposición de pantallas*: ¿elegiste el lado correcto?
 - Revisa *Canal del mouse*: el canal de cada computadora debe ser el correcto.
 - En Linux, si la app dice **"Faltan permisos"**, instala los permisos (sección 3.1).
 - ¿Tienes **Logi Options+** en Windows con *Flow* activado? Desactiva su Flow.
 
 **El mouse salta pero luego vuelve solo**
-- Ocurre si el canal configurado para la otra computadora es incorrecto. Fija los canales
+- Ocurre si el canal de alguna computadora es incorrecto. Fija los canales
   a mano en *Canal del mouse*.
 
 **El mouse tarda en conectarse (Bluetooth)**
@@ -315,15 +314,20 @@ Tu configuración queda en `~/.config/OpenLogiFlow` (Linux) o `%APPDATA%\OpenLog
 
 ## 10. Preguntas frecuentes
 
-**¿Funciona entre dos Windows o dos Linux?**
-Está pensado y probado para Linux ↔ Windows. Entre dos Windows debería funcionar; entre dos
-Linux funciona el cambio de canal, pero no se comparte el teclado.
+**¿Cuántas computadoras puedo usar?**
+Hasta **3 computadoras físicas**, una por canal del mouse. Pueden ser más *sistemas* si alguna
+tiene doble arranque: sus dos sistemas comparten canal y casilla, y recibe el mouse el que
+esté encendido.
+
+**¿Funciona con cualquier combinación de Linux y Windows?**
+Sí: Linux ↔ Windows, Windows ↔ Windows y Linux ↔ Linux. En Linux, el teclado que se comparte
+es el que elijas en *Teclado Compartido*.
 
 **¿Puedo usar Logi Options+ o Solaar al mismo tiempo?**
 Sí. Sirven para configurar botones o DPI. Solo desactiva el *Flow* de Options+.
 
 **¿Necesito internet?**
-No. Solo que las dos computadoras estén en la misma red local.
+No. Solo que las computadoras estén en la misma red local.
 
 **¿Y si tengo dos pantallas en una computadora?**
 OpenLogiFlow usa el borde exterior del conjunto de pantallas del lado que elijas.
